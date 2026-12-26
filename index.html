@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Intérêts">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.png">
+<title>Intérêts composés</title>
+<style>
+:root{color-scheme:light dark;--bg:#fff;--ink:#000;--pat:#1d4ed8;--ver:#b45309;--int:#0f766e}
+@media(prefers-color-scheme:dark){:root{--bg:#000;--ink:#fff;--pat:#60a5fa;--ver:#fbbf24;--int:#2dd4bf}}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px -apple-system,system-ui,sans-serif;padding:env(safe-area-inset-top) 20px env(safe-area-inset-bottom)}
+main{max-width:520px;margin:auto;padding:20px 0}
+h1{font-size:1.3rem;font-weight:600}
+label{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:7px 0}
+input{width:100px;font:inherit;text-align:right;padding:6px 0;border:0;border-bottom:1px solid var(--ink);border-radius:0;background:none;color:inherit}
+#res{border:1px solid var(--ink);padding:16px;margin:24px 0}
+#res b{display:block;font-size:2.2rem;font-variant-numeric:tabular-nums;margin:4px 0 8px}
+p{margin:5px 0}
+svg{display:block;width:100%;height:auto;touch-action:pan-y;cursor:crosshair;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+svg *{pointer-events:none}
+.pat{color:var(--pat)}.ver{color:var(--ver)}.int{color:var(--int)}
+svg path.pat,svg path.ver,svg path.int{stroke:currentColor}
+strong{font-weight:700;font-variant-numeric:tabular-nums}
+svg text{fill:var(--ink);font-size:11px}
+svg path,svg line{fill:none;stroke:var(--ink);vector-effect:non-scaling-stroke}
+.key{display:flex;flex-wrap:wrap;gap:14px;font-size:.85rem;margin:8px 0}
+.key i{display:inline-block;width:22px;margin-right:6px;vertical-align:middle;border-top:3px solid}
+#info{min-height:4.5em;margin:12px 0;font-variant-numeric:tabular-nums}
+button{font:inherit;padding:10px 0;border:0;background:none;color:inherit;text-decoration:underline}
+</style>
+</head>
+<body><main>
+<h1>Intérêts composés</h1>
+<div id="form"></div>
+<div id="res" aria-live="polite"></div>
+<svg id="g" viewBox="0 0 360 240" tabindex="0" role="img" aria-label="Évolution du patrimoine, des versements et des intérêts. Flèches gauche et droite pour changer d’année."></svg>
+<div class="key"><span class="pat"><i></i>Patrimoine</span><span class="ver"><i></i>Versements</span><span class="int"><i></i>Intérêts</span></div>
+<div id="info" aria-live="polite"></div>
+<button id="reset">Effacer mes valeurs</button>
+</main>
+<script>
+const F=[["cap","Capital de départ (€)",10000],["mens","Versement mensuel (€)",200],["ans","Durée (années)",20],
+["rend","Rendement annuel (%)",6],["infl","Inflation annuelle (%)",2],["fgest","Frais annuels de gestion (%)",0.3],
+["fent","Frais sur chaque versement (%)",0],["tent","Taxe sur chaque versement (%)",0],
+["tgain","Taxe sur la plus-value (%)",0],["exo","Plus-value exonérée (€)",0]];
+const $=id=>document.getElementById(id), KEY="ic-valeurs";
+const eur=v=>v.toLocaleString("fr-BE",{style:"currency",currency:"EUR",maximumFractionDigits:0});
+let saved={};try{saved=JSON.parse(localStorage.getItem(KEY))||{}}catch(e){}
+for(const [id,txt,def] of F){
+  const l=document.createElement("label"),i=document.createElement("input");
+  i.id=id;i.inputMode="decimal";i.value=saved[id]??def;l.append(txt,i);$("form").append(l);
+}
+let D=[],sel=0;
+const X=a=>8+a/(D.length-1)*344;
+let Y;
+function draw(){
+  if(!D.length){$("g").innerHTML="";$("info").textContent="";return;}
+  const all=D.flatMap(d=>[d.n,d.verse,d.int]),max=Math.max(1,...all),min=Math.min(0,...all);
+  Y=v=>20+(max-v)/(max-min)*194;
+  const path=(k,c)=>`<path class="${c}" stroke-width="2.5" d="M${D.map((d,a)=>X(a)+" "+Y(d[k])).join("L")}"/>`;
+  $("g").innerHTML=`<line x1="8" x2="352" y1="${Y(0)}" y2="${Y(0)}" opacity=".3"/><text x="8" y="12">${eur(max)}</text>`+
+  `<text x="8" y="234">Année 0</text><text x="352" y="234" text-anchor="end">Année ${D.length-1}</text>`+
+  path("n","pat")+path("verse","ver")+path("int","int")+`<g id="cur"></g>`;
+  cursor();
+}
+function cursor(){
+  const d=D[sel];
+  $("cur").innerHTML=
+  `<line x1="${X(sel)}" x2="${X(sel)}" y1="20" y2="214"/>`+
+  [["n","pat"],["verse","ver"],["int","int"]].map(([k,c])=>`<circle class="${c}" cx="${X(sel)}" cy="${Y(d[k])}" r="4.5" fill="currentColor"/>`).join("");
+  info();
+}
+function info(){
+  const d=D[sel];
+  $("info").innerHTML=`<p><strong>Année ${sel}</strong></p><p class="ver">Montant versé : <strong>${eur(d.verse)}</strong></p><p class="int">Intérêts nets : <strong>${eur(d.int)}</strong></p><p class="pat">Patrimoine total : <strong>${eur(d.n)}</strong></p>`;
+}
+function calc(){
+  const v={},keep={};
+  for(const [id] of F){keep[id]=$(id).value;const s=keep[id].replace(/\s/g,"").replace(",",".");v[id]=s===""?NaN:Number(s);}
+  const bad=F.find(([id])=>!Number.isFinite(v[id])||(id!="rend"&&id!="infl"&&v[id]<0)||(/^(fgest|fent|tent|tgain)$/.test(id)&&v[id]>100));
+  if(bad||v.ans<1||v.ans>80||!Number.isInteger(v.ans)||v.rend<=-100||v.infl<=-100||v.fent+v.tent>100){
+    $("res").textContent="Vérifiez "+(bad?"« "+bad[1]+" »":"la durée (1 à 80 ans entiers), les taux et les frais")+".";
+    D=[];draw();return;
+  }
+  try{localStorage.setItem(KEY,JSON.stringify(keep))}catch(e){}
+  const m=Math.pow((1+v.rend/100)*(1-v.fgest/100),1/12);
+  const net=1-v.fent/100-v.tent/100;
+  let val=v.cap*net,verse=v.cap;
+  D=[];
+  for(let a=0;a<=v.ans;a++){
+    if(a)for(let k=0;k<12;k++){val=val*m+v.mens*net;verse+=v.mens;}
+    const taxe=Math.max(0,val-verse-v.exo)*v.tgain/100,n=val-taxe;
+    D.push({verse,n,int:n-verse,taxe});
+  }
+  const f=D[v.ans];sel=v.ans;
+  $("res").innerHTML=`Capital net à la sortie<b class="pat">${eur(f.n)}</b><p class="pat">En euros d’aujourd’hui : <strong>${eur(f.n/Math.pow(1+v.infl/100,v.ans))}</strong></p><p class="ver">Total versé : <strong>${eur(f.verse)}</strong></p><p class="int">Gain net : <strong>${eur(f.int)}</strong></p><p>Taxes payées : <strong>${eur(f.taxe+verse*v.tent/100)}</strong></p>`;
+  draw();
+}
+function pick(e){
+  if(!D.length)return;
+  const r=$("g").getBoundingClientRect(),x=(e.clientX-r.left)/r.width*360;
+  const a=Math.max(0,Math.min(D.length-1,Math.round((x-8)/344*(D.length-1))));
+  if(a!==sel){sel=a;cursor();info();}
+}
+$("g").addEventListener("pointerdown",e=>{try{$("g").setPointerCapture(e.pointerId)}catch(x){}pick(e)});
+$("g").addEventListener("pointermove",pick);
+$("g").addEventListener("keydown",e=>{
+  const s={ArrowLeft:-1,ArrowRight:1}[e.key];
+  if(s&&D.length){e.preventDefault();sel=Math.max(0,Math.min(D.length-1,sel+s));cursor();info();}
+});
+$("form").addEventListener("input",calc);
+$("reset").onclick=()=>{for(const [id,,d] of F)$(id).value=d;calc();try{localStorage.removeItem(KEY)}catch(e){}};
+calc();
+if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js");
+</script>
+</body></html>
